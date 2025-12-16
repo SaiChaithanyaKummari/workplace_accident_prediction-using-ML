@@ -1,8 +1,8 @@
-import Hero from "@/components/Hero";
-import Features from "@/components/Features";
-import PredictionForm from "@/components/PredictionForm";
-import Statistics from "@/components/Statistics";
-import Footer from "@/components/Footer";
+import Hero from "@/components/layout/Hero";
+import Footer from "@/components/layout/Footer";
+import Features from "@/components/sections/Features";
+import PredictionForm from "@/components/prediction/PredictionForm";
+import Statistics from "@/components/analytics/Statistics";
 
 const Index = () => {
   return (
