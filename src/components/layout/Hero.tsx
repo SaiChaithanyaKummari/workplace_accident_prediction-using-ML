@@ -60,14 +60,10 @@ const Hero = () => {
 
           {/* Stats row */}
           <div className="grid grid-cols-3 gap-4 sm:gap-8 mt-16 animate-fade-in" style={{ animationDelay: "0.4s" }}>
-<<<<<<< HEAD
             <div className="text-center p-4 rounded-xl glass glass-dark">
-=======
-            <div className="text-center p-4 rounded-xl bg-black/80 backdrop-blur-sm border border-white/10">
->>>>>>> fb9ee59e9a4c396757a3ed12a1242c1d10707178
               <div className="flex items-center justify-center gap-2 mb-2">
                 <AlertTriangle className="w-5 h-5 text-warning" />
-                <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">5K+</span>
+                <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">12K+</span>
               </div>
               <p className="text-xs sm:text-sm text-primary-foreground/60">Records Analyzed</p>
             </div>
