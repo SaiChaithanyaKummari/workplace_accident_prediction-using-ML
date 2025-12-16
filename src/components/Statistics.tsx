@@ -1,39 +1,144 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, Legend, AreaChart, Area } from "recharts";
 import { Building, Users, AlertTriangle, Shield, TrendingDown, Clock } from "lucide-react";
+import { useEffect, useState } from "react";
 
-const siteTypeData = [
-  { name: "Construction", accidents: 485, total: 4200, color: "hsl(25, 95%, 53%)" },
-  { name: "Industrial", accidents: 312, total: 4000, color: "hsl(199, 89%, 48%)" },
-  { name: "Warehouse", accidents: 203, total: 3800, color: "hsl(142, 71%, 45%)" },
-];
-
-const weatherData = [
-  { name: "Clear", value: 650, color: "hsl(38, 92%, 50%)" },
-  { name: "Rain", value: 220, color: "hsl(199, 89%, 48%)" },
-  { name: "Snow", value: 80, color: "hsl(210, 40%, 70%)" },
-  { name: "Wind", value: 50, color: "hsl(142, 71%, 45%)" },
-];
-
-const experienceData = [
-  { experience: "0-2 yrs", accidents: 320 },
-  { experience: "3-5 yrs", accidents: 180 },
-  { experience: "6-10 yrs", accidents: 150 },
-  { experience: "11-15 yrs", accidents: 120 },
-  { experience: "16-20 yrs", accidents: 100 },
-  { experience: "21+ yrs", accidents: 130 },
-];
-
-const monthlyTrend = [
-  { month: "Jan", accidents: 95, prevented: 12 },
-  { month: "Feb", accidents: 88, prevented: 18 },
-  { month: "Mar", accidents: 82, prevented: 25 },
-  { month: "Apr", accidents: 78, prevented: 32 },
-  { month: "May", accidents: 72, prevented: 38 },
-  { month: "Jun", accidents: 68, prevented: 45 },
-];
+interface AccidentRecord {
+  age: number;
+  experience_years: number;
+  hours_worked: number;
+  site_type: string;
+  weather: string;
+  previous_incidents: number;
+  PPE_provided: string;
+  training_hours: number;
+  shift_type: string;
+  machinery_used: string;
+  safety_score: number;
+  accident: number;
+}
 
 const Statistics = () => {
+  const [data, setData] = useState<AccidentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch('/data/accidents.csv')
+      .then(res => res.text())
+      .then(csv => {
+        const lines = csv.trim().split('\n');
+        const headers = lines[0].split(',');
+        const records = lines.slice(1).map(line => {
+          const values = line.split(',');
+          return {
+            age: parseInt(values[0]),
+            experience_years: parseInt(values[1]),
+            hours_worked: parseFloat(values[2]),
+            site_type: values[3],
+            weather: values[4],
+            previous_incidents: parseInt(values[5]),
+            PPE_provided: values[6],
+            training_hours: parseFloat(values[7]),
+            shift_type: values[8],
+            machinery_used: values[9],
+            safety_score: parseInt(values[10]),
+            accident: parseInt(values[11]),
+          };
+        });
+        setData(records);
+        setLoading(false);
+      });
+  }, []);
+
+  // Aggregate data for charts
+  const totalRecords = data.length;
+  const totalAccidents = data.filter(d => d.accident === 1).length;
+  const accidentRate = totalRecords > 0 ? ((totalAccidents / totalRecords) * 100).toFixed(1) : 0;
+
+  // Site type data
+  const siteTypeData = ['construction', 'industrial', 'warehouse'].map(site => {
+    const siteRecords = data.filter(d => d.site_type === site);
+    const accidents = siteRecords.filter(d => d.accident === 1).length;
+    const colors: Record<string, string> = {
+      construction: "hsl(25, 95%, 53%)",
+      industrial: "hsl(199, 89%, 48%)",
+      warehouse: "hsl(142, 71%, 45%)",
+    };
+    return {
+      name: site.charAt(0).toUpperCase() + site.slice(1),
+      accidents,
+      total: siteRecords.length,
+      color: colors[site],
+    };
+  });
+
+  // Weather data
+  const weatherCounts: Record<string, number> = {};
+  data.filter(d => d.accident === 1).forEach(d => {
+    weatherCounts[d.weather] = (weatherCounts[d.weather] || 0) + 1;
+  });
+  const weatherColors: Record<string, string> = {
+    clear: "hsl(38, 92%, 50%)",
+    rain: "hsl(199, 89%, 48%)",
+    snow: "hsl(210, 40%, 70%)",
+    wind: "hsl(142, 71%, 45%)",
+  };
+  const weatherData = Object.entries(weatherCounts).map(([name, value]) => ({
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    value,
+    color: weatherColors[name] || "hsl(0, 0%, 60%)",
+  }));
+
+  // Experience data
+  const experienceRanges = [
+    { label: "0-2 yrs", min: 0, max: 2 },
+    { label: "3-5 yrs", min: 3, max: 5 },
+    { label: "6-10 yrs", min: 6, max: 10 },
+    { label: "11-15 yrs", min: 11, max: 15 },
+    { label: "16-20 yrs", min: 16, max: 20 },
+    { label: "21+ yrs", min: 21, max: 100 },
+  ];
+  const experienceData = experienceRanges.map(range => ({
+    experience: range.label,
+    accidents: data.filter(d => 
+      d.accident === 1 && d.experience_years >= range.min && d.experience_years <= range.max
+    ).length,
+  }));
+
+  // Shift type data for trend (simulating monthly with shift data)
+  const shiftData = [
+    { shift: "Day Shift", accidents: data.filter(d => d.shift_type === 'day' && d.accident === 1).length },
+    { shift: "Night Shift", accidents: data.filter(d => d.shift_type === 'night' && d.accident === 1).length },
+  ];
+
+  // Safety score distribution
+  const safetyScoreRanges = [
+    { label: "0-30", min: 0, max: 30 },
+    { label: "31-50", min: 31, max: 50 },
+    { label: "51-70", min: 51, max: 70 },
+    { label: "71-85", min: 71, max: 85 },
+    { label: "86-100", min: 86, max: 100 },
+  ];
+  const safetyScoreData = safetyScoreRanges.map(range => ({
+    score: range.label,
+    accidents: data.filter(d => 
+      d.accident === 1 && d.safety_score >= range.min && d.safety_score <= range.max
+    ).length,
+    safe: data.filter(d => 
+      d.accident === 0 && d.safety_score >= range.min && d.safety_score <= range.max
+    ).length,
+  }));
+
+  if (loading) {
+    return (
+      <section id="stats" className="py-20 px-4 bg-muted/20">
+        <div className="container mx-auto max-w-7xl text-center">
+          <p className="text-muted-foreground">Loading analytics data...</p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section id="stats" className="py-20 px-4 bg-muted/20">
       <div className="container mx-auto max-w-7xl">
@@ -42,7 +147,7 @@ const Statistics = () => {
             Safety Analytics Dashboard
           </h2>
           <p className="text-muted-foreground max-w-2xl mx-auto">
-            Comprehensive insights from our analysis of 12,000+ workplace records
+            Comprehensive insights from analysis of {totalRecords.toLocaleString()} workplace records
           </p>
         </div>
 
@@ -55,7 +160,7 @@ const Statistics = () => {
                   <Users className="w-6 h-6 text-accent-foreground" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-foreground">12,000</p>
+                  <p className="text-2xl font-bold text-foreground">{totalRecords.toLocaleString()}</p>
                   <p className="text-sm text-muted-foreground">Total Records</p>
                 </div>
               </div>
@@ -69,7 +174,7 @@ const Statistics = () => {
                   <AlertTriangle className="w-6 h-6 text-destructive-foreground" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-foreground">1,000</p>
+                  <p className="text-2xl font-bold text-foreground">{totalAccidents.toLocaleString()}</p>
                   <p className="text-sm text-muted-foreground">Accidents Recorded</p>
                 </div>
               </div>
@@ -83,8 +188,8 @@ const Statistics = () => {
                   <Shield className="w-6 h-6 text-success-foreground" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-foreground">94%</p>
-                  <p className="text-sm text-muted-foreground">Model Accuracy</p>
+                  <p className="text-2xl font-bold text-foreground">{accidentRate}%</p>
+                  <p className="text-sm text-muted-foreground">Accident Rate</p>
                 </div>
               </div>
             </CardContent>
@@ -97,8 +202,8 @@ const Statistics = () => {
                   <TrendingDown className="w-6 h-6 text-primary-foreground" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-foreground">-28%</p>
-                  <p className="text-sm text-muted-foreground">Reduction Target</p>
+                  <p className="text-2xl font-bold text-foreground">{(100 - parseFloat(accidentRate as string)).toFixed(1)}%</p>
+                  <p className="text-sm text-muted-foreground">Safe Records</p>
                 </div>
               </div>
             </CardContent>
@@ -223,23 +328,23 @@ const Statistics = () => {
             </CardContent>
           </Card>
 
-          {/* Monthly Trend */}
+          {/* Safety Score Distribution */}
           <Card className="shadow-card border-border/50 animate-fade-in" style={{ animationDelay: "0.7s" }}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <TrendingDown className="w-5 h-5 text-accent" />
-                Monthly Safety Trend
+                <Shield className="w-5 h-5 text-accent" />
+                Safety Score Distribution
               </CardTitle>
               <CardDescription>
-                Accidents vs prevented incidents over time
+                Accidents vs safe records by safety score ranges
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={monthlyTrend}>
+                  <BarChart data={safetyScoreData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <XAxis dataKey="score" stroke="hsl(var(--muted-foreground))" fontSize={12} />
                     <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
                     <Tooltip
                       contentStyle={{
@@ -249,23 +354,9 @@ const Statistics = () => {
                       }}
                     />
                     <Legend />
-                    <Line
-                      type="monotone"
-                      dataKey="accidents"
-                      stroke="hsl(var(--destructive))"
-                      strokeWidth={2}
-                      dot={{ fill: "hsl(var(--destructive))", strokeWidth: 0 }}
-                      name="Accidents"
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="prevented"
-                      stroke="hsl(var(--success))"
-                      strokeWidth={2}
-                      dot={{ fill: "hsl(var(--success))", strokeWidth: 0 }}
-                      name="Prevented"
-                    />
-                  </LineChart>
+                    <Bar dataKey="safe" name="Safe" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="accidents" name="Accidents" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
