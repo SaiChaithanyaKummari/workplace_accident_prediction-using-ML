@@ -32,7 +32,7 @@ const Footer = () => {
               </li>
               <li className="flex items-center gap-2">
                 <ExternalLink className="w-4 h-4" />
-                12,000+ Training Records
+                5000+ Training Records
               </li>
             </ul>
           </div>
