@@ -63,7 +63,7 @@ const Hero = () => {
             <div className="text-center p-4 rounded-xl glass glass-dark">
               <div className="flex items-center justify-center gap-2 mb-2">
                 <AlertTriangle className="w-5 h-5 text-warning" />
-                <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">12K+</span>
+                <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">5K+</span>
               </div>
               <p className="text-xs sm:text-sm text-primary-foreground/60">Records Analyzed</p>
             </div>
