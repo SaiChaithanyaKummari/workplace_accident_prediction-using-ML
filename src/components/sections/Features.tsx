@@ -4,7 +4,7 @@ const features = [
   {
     icon: Brain,
     title: "AI-Powered Predictions",
-    description: "Gradient Boosting ML model trained on 12,000+ real workplace records for accurate risk assessment.",
+    description: "Gradient Boosting ML model trained on 5000+ real workplace records for accurate risk assessment.",
     color: "bg-gradient-accent",
   },
   {
