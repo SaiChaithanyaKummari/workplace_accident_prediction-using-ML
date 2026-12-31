@@ -32,6 +32,7 @@ __pycache__/
 
 # ML
 *.joblib
+!server/accident_model.joblib
 
 # Build
 dist/
