@@ -12,6 +12,7 @@ import {
 import { AlertTriangle, RotateCcw, Shield, Target, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { getApiUrl } from "@/lib/api";
 
 interface ModelPerformanceResponse {
   status: "success";
@@ -70,7 +71,7 @@ const ModelPerformance = () => {
     setError(null);
 
     try {
-      const response = await fetch("/api/model-performance", {
+      const response = await fetch(getApiUrl("/api/model-performance"), {
         headers: { Accept: "application/json" },
       });
 

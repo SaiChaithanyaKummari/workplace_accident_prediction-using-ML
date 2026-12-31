@@ -7,6 +7,7 @@ import pandas as pd
 import json
 import numpy as np
 import shap
+import re
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -24,7 +25,9 @@ CORS(
         r"/api/*": {
             "origins": [
                 "http://localhost:8080",
-                "http://127.0.0.1:8080"
+                "http://127.0.0.1:8080",
+                "https://workplace-accident-prediction-using-vercel.app",
+                re.compile(r"https://.*\.vercel\.app")
             ]
         }
     }

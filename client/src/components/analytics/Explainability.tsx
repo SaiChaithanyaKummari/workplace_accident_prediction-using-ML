@@ -13,6 +13,7 @@ import {
 import { AlertTriangle, Info, RotateCcw } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { getApiUrl } from "@/lib/api";
 
 interface GlobalFeature {
   feature: string;
@@ -100,7 +101,7 @@ const Explainability = () => {
     setGlobalError(null);
 
     try {
-      const response = await fetch("/api/explainability/global", {
+      const response = await fetch(getApiUrl("/api/explainability/global"), {
         headers: { Accept: "application/json" },
       });
       const data = await response.json() as GlobalResponse | ErrorResponse;
@@ -134,7 +135,7 @@ const Explainability = () => {
     setPredictionError(null);
 
     try {
-      const response = await fetch("/api/explainability/prediction", {
+      const response = await fetch(getApiUrl("/api/explainability/prediction"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -15,6 +15,7 @@ import {
 import { AlertTriangle, Building, RotateCcw, Shield, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { getApiUrl } from "@/lib/api";
 
 interface AnalyticsResponse {
   status: "success";
@@ -86,7 +87,7 @@ const Statistics = () => {
     setError(null);
 
     try {
-      const response = await fetch("/api/analytics", {
+      const response = await fetch(getApiUrl("/api/analytics"), {
         headers: { Accept: "application/json" },
       });
 

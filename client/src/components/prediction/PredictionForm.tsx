@@ -9,6 +9,7 @@ import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertTriangle, CheckCircle, User, Clock, Building, Cloud, HardHat, Wrench, GraduationCap, Zap, Upload, FileSpreadsheet, X, Download, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
+import { getApiUrl } from "@/lib/api";
 
 interface PredictionResult {
   risk: "low" | "medium" | "high";
@@ -52,6 +53,31 @@ interface BatchResult extends CSVRow {
   probability: number;
 }
 
+const getErrorMessage = (value: unknown): string => {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (
+    value &&
+    typeof value === "object" &&
+    "message" in value &&
+    typeof value.message === "string"
+  ) {
+    return value.message;
+  }
+
+  if (value && typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return "Prediction request failed";
+    }
+  }
+
+  return "Prediction request failed";
+};
+
 const PredictionForm = () => {
   const [formData, setFormData] = useState({
     age: 35,
@@ -79,7 +105,7 @@ const handlePredict = async () => {
   setResult(null);
 
   try {
-    const response = await fetch("/api/predict", {
+    const response = await fetch(getApiUrl("/api/predict"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -99,10 +125,9 @@ const handlePredict = async () => {
     if (!response.ok) {
       const errorData = data as ApiErrorResponse;
       const details = errorData.details?.join(", ");
+      const errorMessage = getErrorMessage(errorData.error);
       throw new Error(
-        details
-          ? `${errorData.error}: ${details}`
-          : errorData.error || "Prediction request failed"
+        details ? `${errorMessage}: ${details}` : errorMessage
       );
     }
 
@@ -449,7 +474,7 @@ const handlePredict = async () => {
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const rowNumber = index + 2;
-      const response = await fetch("/api/predict", {
+      const response = await fetch(getApiUrl("/api/predict"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -469,8 +494,9 @@ const handlePredict = async () => {
       if (!response.ok) {
         const errorData = data as ApiErrorResponse;
         const details = errorData.details?.join(", ") || errorData.fields?.join(", ");
+        const errorMessage = getErrorMessage(errorData.error);
         throw new Error(
-          `CSV row ${rowNumber}: ${errorData.error || "Batch prediction failed"}${details ? ` — ${details}` : ""}`
+          `CSV row ${rowNumber}: ${errorMessage}${details ? ` — ${details}` : ""}`
         );
       }
 
