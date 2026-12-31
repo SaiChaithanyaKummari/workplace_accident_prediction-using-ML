@@ -5,5 +5,9 @@ export const getApiUrl = (path: string) => {
     return new URL(path, configuredBaseUrl).toString();
   }
 
+  if (import.meta.env.PROD) {
+    return new URL(path, "https://workplace-accident-flask-api.onrender.com").toString();
+  }
+
   return new URL(path, window.location.origin).toString();
 };
