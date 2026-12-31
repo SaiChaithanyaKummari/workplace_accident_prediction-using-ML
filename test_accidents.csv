@@ -1,0 +1,4 @@
+age,experience,hoursWorked,siteType,weather,previousIncidents,ppeProvided,trainingHours,shiftType,machineryUsed,safetyScore
+28,4,10,construction,rain,1,true,8,night,true,55
+35,10,8,industrial,clear,0,true,20,day,false,85
+24,2,12,warehouse,snow,2,false,3,night,true,35

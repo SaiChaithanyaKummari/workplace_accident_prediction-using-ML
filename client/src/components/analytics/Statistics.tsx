@@ -1,245 +1,324 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { AlertTriangle, Building, RotateCcw, Shield, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, Legend, AreaChart, Area } from "recharts";
-import { Building, Users, AlertTriangle, Shield, TrendingDown, Clock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 
-interface AccidentRecord {
-  age: number;
-  experience_years: number;
-  hours_worked: number;
-  site_type: string;
-  weather: string;
-  previous_incidents: number;
-  PPE_provided: string;
-  training_hours: number;
-  shift_type: string;
-  machinery_used: string;
-  safety_score: number;
-  accident: number;
+interface AnalyticsResponse {
+  status: "success";
+  dataset: string;
+  summary: {
+    total_records: number;
+    total_accidents: number;
+    total_non_accidents: number;
+    accident_percentage: number;
+    non_accident_percentage: number;
+  };
+  accident_counts_by: {
+    site_type: Record<string, number>;
+    weather: Record<string, number>;
+    shift_type: Record<string, number>;
+  };
+  average_safety_score: {
+    accident_records: number | null;
+    non_accident_records: number | null;
+  };
 }
 
-const Statistics = () => {
-  const [data, setData] = useState<AccidentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+interface AnalyticsErrorResponse {
+  status?: "error";
+  error: string;
+}
 
-  useEffect(() => {
-    fetch('/data/accidents.csv')
-      .then(res => res.text())
-      .then(csv => {
-        const lines = csv.trim().split('\n');
-        const headers = lines[0].split(',');
-        const records = lines.slice(1).map(line => {
-          const values = line.split(',');
-          return {
-            age: parseInt(values[0]),
-            experience_years: parseInt(values[1]),
-            hours_worked: parseFloat(values[2]),
-            site_type: values[3],
-            weather: values[4],
-            previous_incidents: parseInt(values[5]),
-            PPE_provided: values[6],
-            training_hours: parseFloat(values[7]),
-            shift_type: values[8],
-            machinery_used: values[9],
-            safety_score: parseInt(values[10]),
-            accident: parseInt(values[11]),
-          };
-        });
-        setData(records);
-        setLoading(false);
+const chartColors = {
+  accident: "hsl(var(--destructive))",
+  nonAccident: "hsl(var(--success))",
+  construction: "hsl(25, 95%, 53%)",
+  industrial: "hsl(199, 89%, 48%)",
+  warehouse: "hsl(142, 71%, 45%)",
+  clear: "hsl(38, 92%, 50%)",
+  rain: "hsl(199, 89%, 48%)",
+  snow: "hsl(210, 40%, 70%)",
+  wind: "hsl(142, 71%, 45%)",
+  day: "hsl(var(--accent))",
+  night: "hsl(var(--primary))",
+};
+
+const tooltipStyle = {
+  backgroundColor: "hsl(var(--card))",
+  border: "1px solid hsl(var(--border))",
+  borderRadius: "8px",
+  color: "hsl(var(--foreground))",
+};
+
+const formatLabel = (value: string) =>
+  value
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+
+const toChartData = (counts: Record<string, number>) =>
+  Object.entries(counts).map(([name, accidents]) => ({
+    name: formatLabel(name),
+    accidents,
+    key: name,
+  }));
+
+const Statistics = () => {
+  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchAnalytics = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/analytics", {
+        headers: { Accept: "application/json" },
       });
+
+      let data: AnalyticsResponse | AnalyticsErrorResponse;
+
+      try {
+        data = await response.json() as AnalyticsResponse | AnalyticsErrorResponse;
+      } catch {
+        throw new Error("Analytics server returned an invalid response");
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to load analytics data");
+      }
+
+      const analyticsData = data as AnalyticsResponse;
+
+      if (
+        analyticsData.status !== "success" ||
+        !analyticsData.summary ||
+        !analyticsData.accident_counts_by ||
+        !analyticsData.average_safety_score
+      ) {
+        throw new Error("Analytics server returned an unexpected response");
+      }
+
+      setAnalytics(analyticsData);
+    } catch (fetchError) {
+      if (fetchError instanceof TypeError) {
+        setError("Unable to connect to the Flask API. Start the backend and retry.");
+      } else {
+        setError(fetchError instanceof Error ? fetchError.message : "Unable to load analytics data");
+      }
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // Aggregate data for charts
-  const totalRecords = data.length;
-  const totalAccidents = data.filter(d => d.accident === 1).length;
-  const accidentRate = totalRecords > 0 ? ((totalAccidents / totalRecords) * 100).toFixed(1) : 0;
-
-  // Site type data
-  const siteTypeData = ['construction', 'industrial', 'warehouse'].map(site => {
-    const siteRecords = data.filter(d => d.site_type === site);
-    const accidents = siteRecords.filter(d => d.accident === 1).length;
-    const colors: Record<string, string> = {
-      construction: "hsl(25, 95%, 53%)",
-      industrial: "hsl(199, 89%, 48%)",
-      warehouse: "hsl(142, 71%, 45%)",
-    };
-    return {
-      name: site.charAt(0).toUpperCase() + site.slice(1),
-      accidents,
-      total: siteRecords.length,
-      color: colors[site],
-    };
-  });
-
-  // Weather data
-  const weatherCounts: Record<string, number> = {};
-  data.filter(d => d.accident === 1).forEach(d => {
-    weatherCounts[d.weather] = (weatherCounts[d.weather] || 0) + 1;
-  });
-  const weatherColors: Record<string, string> = {
-    clear: "hsl(38, 92%, 50%)",
-    rain: "hsl(199, 89%, 48%)",
-    snow: "hsl(210, 40%, 70%)",
-    wind: "hsl(142, 71%, 45%)",
-  };
-  const weatherData = Object.entries(weatherCounts).map(([name, value]) => ({
-    name: name.charAt(0).toUpperCase() + name.slice(1),
-    value,
-    color: weatherColors[name] || "hsl(0, 0%, 60%)",
-  }));
-
-  // Experience data
-  const experienceRanges = [
-    { label: "0-2 yrs", min: 0, max: 2 },
-    { label: "3-5 yrs", min: 3, max: 5 },
-    { label: "6-10 yrs", min: 6, max: 10 },
-    { label: "11-15 yrs", min: 11, max: 15 },
-    { label: "16-20 yrs", min: 16, max: 20 },
-    { label: "21+ yrs", min: 21, max: 100 },
-  ];
-  const experienceData = experienceRanges.map(range => ({
-    experience: range.label,
-    accidents: data.filter(d => 
-      d.accident === 1 && d.experience_years >= range.min && d.experience_years <= range.max
-    ).length,
-  }));
-
-  // Shift type data for trend (simulating monthly with shift data)
-  const shiftData = [
-    { shift: "Day Shift", accidents: data.filter(d => d.shift_type === 'day' && d.accident === 1).length },
-    { shift: "Night Shift", accidents: data.filter(d => d.shift_type === 'night' && d.accident === 1).length },
-  ];
-
-  // Safety score distribution
-  const safetyScoreRanges = [
-    { label: "0-30", min: 0, max: 30 },
-    { label: "31-50", min: 31, max: 50 },
-    { label: "51-70", min: 51, max: 70 },
-    { label: "71-85", min: 71, max: 85 },
-    { label: "86-100", min: 86, max: 100 },
-  ];
-  const safetyScoreData = safetyScoreRanges.map(range => ({
-    score: range.label,
-    accidents: data.filter(d => 
-      d.accident === 1 && d.safety_score >= range.min && d.safety_score <= range.max
-    ).length,
-    safe: data.filter(d => 
-      d.accident === 0 && d.safety_score >= range.min && d.safety_score <= range.max
-    ).length,
-  }));
+  useEffect(() => {
+    fetchAnalytics();
+  }, [fetchAnalytics]);
 
   if (loading) {
     return (
       <section id="stats" className="py-20 px-4 bg-muted/20">
         <div className="container mx-auto max-w-7xl text-center">
-          <p className="text-muted-foreground">Loading analytics data...</p>
+          <div className="w-8 h-8 mx-auto mb-4 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+          <p className="text-muted-foreground">Loading dataset analytics...</p>
         </div>
       </section>
     );
   }
+
+  if (error || !analytics) {
+    return (
+      <section id="stats" className="py-20 px-4 bg-muted/20">
+        <div className="container mx-auto max-w-7xl text-center">
+          <Card className="max-w-xl mx-auto shadow-card border-border/50">
+            <CardContent className="p-8">
+              <AlertTriangle className="w-10 h-10 mx-auto mb-4 text-destructive" />
+              <h2 className="text-xl font-semibold text-foreground mb-2">Analytics unavailable</h2>
+              <p className="text-muted-foreground mb-6">{error || "No analytics data was returned."}</p>
+              <Button variant="hero" onClick={fetchAnalytics}>
+                <RotateCcw className="w-4 h-4 mr-2" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+    );
+  }
+
+  const summary = analytics.summary;
+  const siteData = toChartData(analytics.accident_counts_by.site_type);
+  const weatherData = toChartData(analytics.accident_counts_by.weather);
+  const shiftData = toChartData(analytics.accident_counts_by.shift_type);
+  const distributionData = [
+    { name: "Accidents", value: summary.total_accidents, color: chartColors.accident },
+    { name: "Non-accidents", value: summary.total_non_accidents, color: chartColors.nonAccident },
+  ];
+  const safetyComparisonData = [
+    {
+      name: "Accident records",
+      average: analytics.average_safety_score.accident_records,
+    },
+    {
+      name: "Non-accident records",
+      average: analytics.average_safety_score.non_accident_records,
+    },
+  ];
 
   return (
     <section id="stats" className="py-20 px-4 bg-muted/20">
       <div className="container mx-auto max-w-7xl">
         <div className="text-center mb-12">
           <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
-            Safety Analytics Dashboard
+            Dataset Analytics Dashboard
           </h2>
-          <p className="text-muted-foreground max-w-2xl mx-auto">
-            Comprehensive insights from analysis of {totalRecords.toLocaleString()} workplace records
+          <p className="text-muted-foreground max-w-3xl mx-auto">
+            Interactive analytics from the existing synthetic accidents.csv dataset.
+            These values describe the synthetic dataset and should not be interpreted as real-world accident findings.
           </p>
         </div>
 
-        {/* Key Metrics */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <Card className="shadow-card border-border/50 animate-fade-in hover:shadow-lg transition-shadow">
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-accent">
-                  <Users className="w-6 h-6 text-accent-foreground" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{totalRecords.toLocaleString()}</p>
-                  <p className="text-sm text-muted-foreground">Total Records</p>
-                </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <Card className="shadow-card border-border/50 hover:shadow-lg transition-shadow">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="p-3 rounded-xl bg-gradient-accent">
+                <Users className="w-6 h-6 text-accent-foreground" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{summary.total_records.toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground">Total records</p>
               </div>
             </CardContent>
           </Card>
-          
-          <Card className="shadow-card border-border/50 animate-fade-in hover:shadow-lg transition-shadow" style={{ animationDelay: "0.1s" }}>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-danger">
-                  <AlertTriangle className="w-6 h-6 text-destructive-foreground" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{totalAccidents.toLocaleString()}</p>
-                  <p className="text-sm text-muted-foreground">Accidents Recorded</p>
-                </div>
+
+          <Card className="shadow-card border-border/50 hover:shadow-lg transition-shadow">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="p-3 rounded-xl bg-gradient-danger">
+                <AlertTriangle className="w-6 h-6 text-destructive-foreground" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{summary.total_accidents.toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground">Total accidents</p>
               </div>
             </CardContent>
           </Card>
-          
-          <Card className="shadow-card border-border/50 animate-fade-in hover:shadow-lg transition-shadow" style={{ animationDelay: "0.2s" }}>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-success">
-                  <Shield className="w-6 h-6 text-success-foreground" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{accidentRate}%</p>
-                  <p className="text-sm text-muted-foreground">Accident Rate</p>
-                </div>
+
+          <Card className="shadow-card border-border/50 hover:shadow-lg transition-shadow">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="p-3 rounded-xl bg-gradient-success">
+                <Shield className="w-6 h-6 text-success-foreground" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{summary.total_non_accidents.toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground">Non-accident records</p>
               </div>
             </CardContent>
           </Card>
-          
-          <Card className="shadow-card border-border/50 animate-fade-in hover:shadow-lg transition-shadow" style={{ animationDelay: "0.3s" }}>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-primary">
-                  <TrendingDown className="w-6 h-6 text-primary-foreground" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{(100 - parseFloat(accidentRate as string)).toFixed(1)}%</p>
-                  <p className="text-sm text-muted-foreground">Safe Records</p>
-                </div>
+
+          <Card className="shadow-card border-border/50 hover:shadow-lg transition-shadow">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="p-3 rounded-xl bg-primary">
+                <Building className="w-6 h-6 text-primary-foreground" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{summary.accident_percentage.toFixed(2)}%</p>
+                <p className="text-sm text-muted-foreground">Accident percentage</p>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Charts Grid */}
-        <div className="grid lg:grid-cols-2 gap-6">
-          {/* Site Type Chart */}
-          <Card className="shadow-card border-border/50 animate-fade-in" style={{ animationDelay: "0.4s" }}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <Card className="shadow-card border-border/50">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building className="w-5 h-5 text-accent" />
-                Accidents by Site Type
-              </CardTitle>
-              <CardDescription>
-                Incident distribution across different workplace environments
-              </CardDescription>
+              <CardTitle>Accident vs Non-accident Distribution</CardTitle>
+              <CardDescription>Record distribution from the synthetic dataset</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-64">
+              <div className="h-72 sm:h-80">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={siteTypeData} layout="vertical">
+                  <PieChart>
+                    <Pie
+                      data={distributionData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="48%"
+                      innerRadius="42%"
+                      outerRadius="72%"
+                      paddingAngle={3}
+                      label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(1)}%`}
+                    >
+                      {distributionData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={tooltipStyle} formatter={(value) => Number(value).toLocaleString()} />
+                    <Legend verticalAlign="bottom" />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-card border-border/50">
+            <CardHeader>
+              <CardTitle>Average Safety Score Comparison</CardTitle>
+              <CardDescription>Average score for accident and non-accident records</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="h-72 sm:h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={safetyComparisonData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis type="number" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                    <YAxis type="category" dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} width={90} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                      }}
-                    />
-                    <Bar dataKey="accidents" radius={[0, 4, 4, 0]}>
-                      {siteTypeData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
+                    <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <YAxis domain={[0, 100]} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(value) => [Number(value).toFixed(2), "Average score"]} />
+                    <Legend />
+                    <Bar dataKey="average" name="Average safety score" radius={[4, 4, 0, 0]}>
+                      {safetyComparisonData.map((entry, index) => (
+                        <Cell key={entry.name} fill={index === 0 ? chartColors.accident : chartColors.nonAccident} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <Card className="shadow-card border-border/50">
+            <CardHeader>
+              <CardTitle>Accidents by Site Type</CardTitle>
+              <CardDescription>Accident counts across site categories</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={siteData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Legend />
+                    <Bar dataKey="accidents" name="Accidents" radius={[4, 4, 0, 0]}>
+                      {siteData.map((entry) => (
+                        <Cell key={entry.key} fill={chartColors[entry.key as keyof typeof chartColors] || chartColors.accident} />
                       ))}
                     </Bar>
                   </BarChart>
@@ -248,114 +327,50 @@ const Statistics = () => {
             </CardContent>
           </Card>
 
-          {/* Weather Distribution */}
-          <Card className="shadow-card border-border/50 animate-fade-in" style={{ animationDelay: "0.5s" }}>
+          <Card className="shadow-card border-border/50">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-accent" />
-                Weather Conditions
-              </CardTitle>
-              <CardDescription>
-                Accident distribution by weather conditions
-              </CardDescription>
+              <CardTitle>Accidents by Weather</CardTitle>
+              <CardDescription>Accident counts across weather categories</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-64">
+              <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={weatherData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={80}
-                      paddingAngle={4}
-                      dataKey="value"
-                    >
-                      {weatherData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
+                  <BarChart data={weatherData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Legend />
+                    <Bar dataKey="accidents" name="Accidents" radius={[4, 4, 0, 0]}>
+                      {weatherData.map((entry) => (
+                        <Cell key={entry.key} fill={chartColors[entry.key as keyof typeof chartColors] || chartColors.accident} />
                       ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                      }}
-                    />
-                    <Legend />
-                  </PieChart>
+                    </Bar>
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
 
-          {/* Experience Chart */}
-          <Card className="shadow-card border-border/50 animate-fade-in" style={{ animationDelay: "0.6s" }}>
+          <Card className="shadow-card border-border/50">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-accent" />
-                Accidents by Experience Level
-              </CardTitle>
-              <CardDescription>
-                Correlation between experience and incident rates
-              </CardDescription>
+              <CardTitle>Accidents by Shift Type</CardTitle>
+              <CardDescription>Accident counts across day and night shifts</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-64">
+              <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={experienceData}>
+                  <BarChart data={shiftData} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="experience" stroke="hsl(var(--muted-foreground))" fontSize={11} />
-                    <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="accidents"
-                      stroke="hsl(var(--accent))"
-                      fill="hsl(var(--accent) / 0.3)"
-                      strokeWidth={2}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Safety Score Distribution */}
-          <Card className="shadow-card border-border/50 animate-fade-in" style={{ animationDelay: "0.7s" }}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="w-5 h-5 text-accent" />
-                Safety Score Distribution
-              </CardTitle>
-              <CardDescription>
-                Accidents vs safe records by safety score ranges
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={safetyScoreData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="score" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                    <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                      }}
-                    />
+                    <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                    <Tooltip contentStyle={tooltipStyle} />
                     <Legend />
-                    <Bar dataKey="safe" name="Safe" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="accidents" name="Accidents" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="accidents" name="Accidents" radius={[4, 4, 0, 0]}>
+                      {shiftData.map((entry) => (
+                        <Cell key={entry.key} fill={chartColors[entry.key as keyof typeof chartColors] || chartColors.accident} />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>

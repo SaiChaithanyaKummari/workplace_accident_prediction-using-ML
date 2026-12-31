@@ -1,4 +1,4 @@
-import { Shield, AlertTriangle, TrendingUp, ArrowRight } from "lucide-react";
+import { Shield, AlertTriangle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const Hero = () => {
@@ -43,8 +43,7 @@ const Hero = () => {
 
           {/* Subtitle */}
           <p className="text-lg sm:text-xl text-primary-foreground/70 max-w-2xl mx-auto mb-10 animate-fade-in" style={{ animationDelay: "0.2s" }}>
-            Leverage advanced machine learning to identify high-risk workers and prevent workplace incidents.
-            Protect your team with data-driven safety insights.
+            Use a trained Logistic Regression model to estimate workplace accident risk based on worker characteristics and workplace safety factors.
           </p>
 
           {/* CTA Buttons */}
@@ -59,20 +58,13 @@ const Hero = () => {
           </div>
 
           {/* Stats row */}
-          <div className="grid grid-cols-3 gap-4 sm:gap-8 mt-16 animate-fade-in" style={{ animationDelay: "0.4s" }}>
+          <div className="grid grid-cols-2 gap-4 sm:gap-8 mt-16 max-w-2xl mx-auto animate-fade-in" style={{ animationDelay: "0.4s" }}>
             <div className="text-center p-4 rounded-xl glass glass-dark">
               <div className="flex items-center justify-center gap-2 mb-2">
                 <AlertTriangle className="w-5 h-5 text-warning" />
                 <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">5K+</span>
               </div>
               <p className="text-xs sm:text-sm text-primary-foreground/60">Records Analyzed</p>
-            </div>
-            <div className="text-center p-4 rounded-xl glass glass-dark">
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <TrendingUp className="w-5 h-5 text-success" />
-                <span className="text-2xl sm:text-3xl font-bold text-primary-foreground">94%</span>
-              </div>
-              <p className="text-xs sm:text-sm text-primary-foreground/60">Prediction Accuracy</p>
             </div>
             <div className="text-center p-4 rounded-xl glass glass-dark">
               <div className="flex items-center justify-center gap-2 mb-2">

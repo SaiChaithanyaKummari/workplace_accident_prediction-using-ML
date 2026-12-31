@@ -7,13 +7,30 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertTriangle, CheckCircle, User, Clock, Building, Cloud, HardHat, Wrench, GraduationCap, Zap, Upload, FileSpreadsheet, X, Download } from "lucide-react";
+import { AlertTriangle, CheckCircle, User, Clock, Building, Cloud, HardHat, Wrench, GraduationCap, Zap, Upload, FileSpreadsheet, X, Download, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 
 interface PredictionResult {
   risk: "low" | "medium" | "high";
   probability: number;
+  accident_prediction: 0 | 1;
+  threshold: number;
   recommendations: string[];
+}
+
+interface PredictionApiResponse {
+  status: "success";
+  model: string;
+  probability: number;
+  risk: "low" | "medium" | "high";
+  accident_prediction: 0 | 1;
+  threshold: number;
+}
+
+interface ApiErrorResponse {
+  error: string;
+  fields?: string[];
+  details?: string[];
 }
 
 interface CSVRow {
@@ -56,100 +73,347 @@ const PredictionForm = () => {
   const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
   const [isBatchLoading, setIsBatchLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+const handlePredict = async () => {
+  setIsLoading(true);
+  setResult(null);
 
-  const calculateRisk = (data: CSVRow): { risk: "low" | "medium" | "high"; probability: number } => {
-    let riskScore = 0;
-    
-    if (data.age < 25 || data.age > 55) riskScore += 15;
-    if (data.experience < 3) riskScore += 20;
-    if (data.hoursWorked > 10) riskScore += 15;
-    if (data.previousIncidents > 0) riskScore += data.previousIncidents * 25;
-    if (!data.ppeProvided) riskScore += 30;
-    if (data.trainingHours < 5) riskScore += 20;
-    if (data.weather === "rain" || data.weather === "snow") riskScore += 10;
-    if (data.shiftType === "night") riskScore += 10;
-    if (data.machineryUsed) riskScore += 10;
-    if (data.safetyScore < 60) riskScore += 25;
-    if (data.siteType === "construction") riskScore += 10;
-    
-    if (data.safetyScore > 80) riskScore -= 15;
-    if (data.trainingHours > 15) riskScore -= 10;
-    if (data.experience > 10) riskScore -= 10;
-    
-    const probability = Math.min(Math.max(riskScore, 5), 95);
-    const risk = probability < 30 ? "low" : probability < 60 ? "medium" : "high";
-    
-    return { risk, probability };
-  };
+  try {
+    const response = await fetch("/api/predict", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: JSON.stringify(formData),
+    });
 
-  const handlePredict = () => {
-    setIsLoading(true);
-    
-    setTimeout(() => {
-      const { risk, probability } = calculateRisk(formData as CSVRow);
-      
-      let recommendations: string[] = [];
-      
-      if (probability < 30) {
-        recommendations = [
-          "Continue current safety practices",
-          "Schedule regular safety refresher training",
-          "Maintain equipment regularly",
-        ];
-      } else if (probability < 60) {
-        recommendations = [
-          "Increase supervision during high-risk tasks",
-          "Provide additional safety training",
-          "Review and enhance PPE requirements",
-          "Consider reducing overtime hours",
-        ];
+    let data: PredictionApiResponse | ApiErrorResponse;
+
+    try {
+      data = await response.json() as PredictionApiResponse | ApiErrorResponse;
+    } catch {
+      throw new Error("Prediction server returned an invalid response");
+    }
+
+    if (!response.ok) {
+      const errorData = data as ApiErrorResponse;
+      const details = errorData.details?.join(", ");
+      throw new Error(
+        details
+          ? `${errorData.error}: ${details}`
+          : errorData.error || "Prediction request failed"
+      );
+    }
+
+    const predictionData = data as PredictionApiResponse;
+
+    if (
+      predictionData.status !== "success" ||
+      !["low", "medium", "high"].includes(predictionData.risk) ||
+      typeof predictionData.probability !== "number" ||
+      ![0, 1].includes(predictionData.accident_prediction) ||
+      typeof predictionData.threshold !== "number"
+    ) {
+      throw new Error("Prediction server returned an unexpected response");
+    }
+
+    let recommendations: string[] = [];
+
+    if (predictionData.risk === "low") {
+      recommendations = [
+        "Continue current safety practices",
+        "Schedule regular safety refresher training",
+        "Maintain equipment regularly",
+      ];
+    } else if (predictionData.risk === "medium") {
+      recommendations = [
+        "Increase supervision during high-risk tasks",
+        "Provide additional safety training",
+        "Review and enhance PPE requirements",
+        "Consider reducing overtime hours",
+      ];
+    } else {
+      recommendations = [
+        "Immediate safety review and intervention recommended",
+        "Provide additional safety training",
+        "Assign an experienced supervisor",
+        "Review workplace safety protocols",
+        "Assess whether temporary task reassignment is necessary",
+      ];
+    }
+
+    setResult({
+      risk: predictionData.risk,
+      probability: predictionData.probability,
+      accident_prediction: predictionData.accident_prediction,
+      threshold: predictionData.threshold,
+      recommendations,
+    });
+
+    window.dispatchEvent(
+      new CustomEvent("workplace-prediction", {
+        detail: formData,
+      })
+    );
+
+    toast.success("ML prediction completed successfully");
+
+  } catch (error) {
+    console.error("Prediction error:", error);
+
+    if (error instanceof TypeError) {
+      toast.error(
+        "Unable to connect to the Flask API. Start the backend on http://127.0.0.1:5000 and retry."
+      );
+    } else {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to connect to prediction server"
+      );
+    }
+
+  } finally {
+    setIsLoading(false);
+  }
+};
+
+
+  const parseCSVLine = (line: string): string[] => {
+    const values: string[] = [];
+    let current = "";
+    let quoted = false;
+
+    for (let index = 0; index < line.length; index += 1) {
+      const character = line[index];
+
+      if (character === '"') {
+        if (quoted && line[index + 1] === '"') {
+          current += '"';
+          index += 1;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (character === "," && !quoted) {
+        values.push(current.trim());
+        current = "";
       } else {
-        recommendations = [
-          "Immediate safety intervention required",
-          "Mandatory additional training before resuming work",
-          "Assign experienced mentor/supervisor",
-          "Review all safety protocols for this worker",
-          "Consider temporary task reassignment",
-        ];
+        current += character;
       }
-      
-      setResult({ risk, probability, recommendations });
-      setIsLoading(false);
-    }, 1500);
+    }
+
+    values.push(current.trim());
+    return values;
   };
 
   const parseCSV = (text: string): CSVRow[] => {
-    const lines = text.trim().split('\n');
-    const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
-    
-    return lines.slice(1).map(line => {
-      const values = line.split(',').map(v => v.trim());
-      const row: Record<string, any> = {};
-      
-      headers.forEach((header, index) => {
-        const value = values[index] || '';
-        if (['age', 'experience', 'hoursworked', 'previousincidents', 'traininghours', 'safetyscore'].includes(header.replace(/[_\s]/g, ''))) {
-          row[header.replace(/[_\s]/g, '')] = parseFloat(value) || 0;
-        } else if (['ppeprovided', 'machineryused'].includes(header.replace(/[_\s]/g, ''))) {
-          row[header.replace(/[_\s]/g, '')] = value.toLowerCase() === 'true' || value === '1' || value.toLowerCase() === 'yes';
-        } else {
-          row[header.replace(/[_\s]/g, '')] = value;
+    const lines = text.replace(/\r\n/g, "\n").split("\n");
+
+    while (lines.length > 0 && lines[lines.length - 1].trim() === "") {
+      lines.pop();
+    }
+
+    if (lines.length < 2) {
+      throw new Error("CSV must contain a header row and at least one data row");
+    }
+
+    const headerAliases: Record<string, string> = {
+      age: "age",
+      experience: "experience",
+      experienceyears: "experience",
+      hoursworked: "hoursWorked",
+      sitetype: "siteType",
+      weather: "weather",
+      previousincidents: "previousIncidents",
+      ppeprovided: "ppeProvided",
+      traininghours: "trainingHours",
+      shifttype: "shiftType",
+      machineryused: "machineryUsed",
+      safetyscore: "safetyScore",
+      accident: "accident",
+    };
+
+    const normalizeHeader = (header: string) =>
+      header
+        .replace(/^\ufeff/, "")
+        .toLowerCase()
+        .replace(/[\ufeff_\s]/g, "");
+
+    const headerValues = parseCSVLine(lines[0]);
+    const headerMap: Record<string, number> = {};
+
+    headerValues.forEach((header, index) => {
+      const normalized = normalizeHeader(header);
+      const canonical = headerAliases[normalized];
+
+      if (!canonical) {
+        throw new Error(`Invalid CSV column "${header}"`);
+      }
+
+      if (canonical === "accident") {
+        return;
+      }
+
+      if (headerMap[canonical] !== undefined) {
+        throw new Error(`Duplicate CSV column "${header}" for "${canonical}"`);
+      }
+
+      headerMap[canonical] = index;
+    });
+
+    const requiredColumns = [
+      "age",
+      "experience",
+      "hoursWorked",
+      "siteType",
+      "weather",
+      "previousIncidents",
+      "ppeProvided",
+      "trainingHours",
+      "shiftType",
+      "machineryUsed",
+      "safetyScore",
+    ];
+
+    const missingColumns = requiredColumns.filter(
+      (column) => headerMap[column] === undefined
+    );
+
+    if (missingColumns.length > 0) {
+      throw new Error(`Missing required CSV columns: ${missingColumns.join(", ")}`);
+    }
+
+    const numericRanges: Record<string, [number, number]> = {
+      age: [18, 70],
+      experience: [0, 50],
+      hoursWorked: [0, 16],
+      previousIncidents: [0, 100],
+      trainingHours: [0, 100],
+      safetyScore: [0, 100],
+    };
+
+    const parseNumber = (value: string, column: string, rowNumber: number) => {
+      if (value.trim() === "") {
+        throw new Error(`CSV row ${rowNumber}, column "${column}" is missing`);
+      }
+
+      const numberValue = Number(value);
+      const [minimum, maximum] = numericRanges[column];
+
+      if (!Number.isFinite(numberValue)) {
+        throw new Error(`CSV row ${rowNumber}, column "${column}" must be a number`);
+      }
+
+      if (numberValue < minimum || numberValue > maximum) {
+        throw new Error(
+          `CSV row ${rowNumber}, column "${column}" must be between ${minimum} and ${maximum}`
+        );
+      }
+
+      return numberValue;
+    };
+
+    const parseBoolean = (value: string, column: string, rowNumber: number) => {
+      const normalized = value.trim().toLowerCase();
+
+      if (["true", "yes", "1"].includes(normalized)) {
+        return true;
+      }
+
+      if (["false", "no", "0"].includes(normalized)) {
+        return false;
+      }
+
+      throw new Error(
+        `CSV row ${rowNumber}, column "${column}" must be true/false or yes/no`
+      );
+    };
+
+    const parseCategory = (
+      value: string,
+      column: string,
+      allowedValues: string[],
+      rowNumber: number
+    ) => {
+      const normalized = value.trim().toLowerCase();
+
+      if (!allowedValues.includes(normalized)) {
+        throw new Error(
+          `CSV row ${rowNumber}, column "${column}" must be one of: ${allowedValues.join(", ")}`
+        );
+      }
+
+      return normalized;
+    };
+
+    return lines.slice(1).map((line, index) => {
+      const rowNumber = index + 2;
+
+      if (line.trim() === "") {
+        throw new Error(`CSV row ${rowNumber} is empty`);
+      }
+
+      const values = parseCSVLine(line);
+      const valueFor = (column: string) => {
+        const headerIndex = headerMap[column];
+        const value = values[headerIndex];
+
+        if (value === undefined || value.trim() === "") {
+          throw new Error(`CSV row ${rowNumber}, column "${column}" is missing`);
         }
-      });
-      
+
+        return value;
+      };
+
       return {
-        age: row.age || 30,
-        experience: row.experience || 5,
-        hoursWorked: row.hoursworked || 8,
-        siteType: row.sitetype || 'industrial',
-        weather: row.weather || 'clear',
-        previousIncidents: row.previousincidents || 0,
-        ppeProvided: row.ppeprovided ?? true,
-        trainingHours: row.traininghours || 10,
-        shiftType: row.shifttype || 'day',
-        machineryUsed: row.machineryused ?? false,
-        safetyScore: row.safetyscore || 75,
-      } as CSVRow;
+        age: parseNumber(valueFor("age"), "age", rowNumber),
+        experience: parseNumber(valueFor("experience"), "experience", rowNumber),
+        hoursWorked: parseNumber(valueFor("hoursWorked"), "hoursWorked", rowNumber),
+        siteType: parseCategory(
+          valueFor("siteType"),
+          "siteType",
+          ["construction", "industrial", "warehouse"],
+          rowNumber
+        ),
+        weather: parseCategory(
+          valueFor("weather"),
+          "weather",
+          ["clear", "rain", "wind", "snow"],
+          rowNumber
+        ),
+        previousIncidents: parseNumber(
+          valueFor("previousIncidents"),
+          "previousIncidents",
+          rowNumber
+        ),
+        ppeProvided: parseBoolean(
+          valueFor("ppeProvided"),
+          "ppeProvided",
+          rowNumber
+        ),
+        trainingHours: parseNumber(
+          valueFor("trainingHours"),
+          "trainingHours",
+          rowNumber
+        ),
+        shiftType: parseCategory(
+          valueFor("shiftType"),
+          "shiftType",
+          ["day", "night"],
+          rowNumber
+        ),
+        machineryUsed: parseBoolean(
+          valueFor("machineryUsed"),
+          "machineryUsed",
+          rowNumber
+        ),
+        safetyScore: parseNumber(
+          valueFor("safetyScore"),
+          "safetyScore",
+          rowNumber
+        ),
+      };
     });
   };
 
@@ -166,33 +430,86 @@ const PredictionForm = () => {
   };
 
   const handleBatchPredict = async () => {
-    if (!csvFile) return;
-    
-    setIsBatchLoading(true);
-    
-    try {
-      const text = await csvFile.text();
-      const rows = parseCSV(text);
-      
-      if (rows.length === 0) {
-        toast.error("No valid data found in CSV");
-        setIsBatchLoading(false);
-        return;
-      }
-      
-      const results: BatchResult[] = rows.map(row => {
-        const { risk, probability } = calculateRisk(row);
-        return { ...row, risk, probability };
-      });
-      
-      setBatchResults(results);
-      toast.success(`Processed ${results.length} records successfully`);
-    } catch (error) {
-      toast.error("Error processing CSV file");
+  if (!csvFile) return;
+
+  setIsBatchLoading(true);
+  setBatchResults([]);
+
+  try {
+    const text = await csvFile.text();
+    const rows = parseCSV(text);
+
+    if (rows.length === 0) {
+      throw new Error("No valid data found in CSV");
     }
-    
+
+    const results: BatchResult[] = [];
+
+    // Send every CSV row to the actual Flask ML model.
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      const rowNumber = index + 2;
+      const response = await fetch("/api/predict", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify(row),
+      });
+
+      let data: PredictionApiResponse | ApiErrorResponse;
+
+      try {
+        data = await response.json() as PredictionApiResponse | ApiErrorResponse;
+      } catch {
+        throw new Error(`CSV row ${rowNumber}: prediction server returned an invalid response`);
+      }
+
+      if (!response.ok) {
+        const errorData = data as ApiErrorResponse;
+        const details = errorData.details?.join(", ") || errorData.fields?.join(", ");
+        throw new Error(
+          `CSV row ${rowNumber}: ${errorData.error || "Batch prediction failed"}${details ? ` — ${details}` : ""}`
+        );
+      }
+
+      const predictionData = data as PredictionApiResponse;
+
+      if (
+        predictionData.status !== "success" ||
+        !["low", "medium", "high"].includes(predictionData.risk) ||
+        typeof predictionData.probability !== "number"
+      ) {
+        throw new Error(`CSV row ${rowNumber}: prediction server returned an unexpected response`);
+      }
+
+      results.push({
+        ...row,
+        risk: predictionData.risk,
+        probability: predictionData.probability,
+      });
+    }
+
+    setBatchResults(results);
+
+    toast.success(
+      `${results.length} records predicted using the trained ML model`
+    );
+
+  } catch (error) {
+    console.error("Batch prediction error:", error);
+
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "Unable to process batch predictions"
+    );
+
+  } finally {
     setIsBatchLoading(false);
-  };
+  }
+};
 
   const handleRemoveFile = () => {
     setCsvFile(null);
@@ -230,7 +547,7 @@ const PredictionForm = () => {
             Accident Risk Prediction
           </h2>
           <p className="text-muted-foreground max-w-2xl mx-auto">
-            Enter worker details to assess workplace accident risk using our advanced machine learning model.
+            Enter worker details to receive an accident risk prediction from the trained Logistic Regression model.
           </p>
         </div>
 
@@ -475,12 +792,22 @@ const PredictionForm = () => {
                         <p className="text-4xl font-bold text-white uppercase mb-2">{result.risk}</p>
                         <p className="text-2xl font-semibold text-white/90">{result.probability}% Probability</p>
                       </div>
+                      <p className="text-sm font-medium text-foreground mt-3">
+                        ML Classification:{" "}
+                        {result.accident_prediction === 1
+                          ? "Accident Class"
+                          : "No Accident Class"}
+                      </p>
+
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Classification threshold: {(result.threshold * 100).toFixed(0)}%
+                      </p>
 
                       {/* Risk Meter */}
                       <div className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-success font-medium">Safe</span>
-                          <span className="text-destructive font-medium">High Risk</span>
+                        <div className="flex w-full items-center justify-between gap-8 px-1 text-sm sm:px-2">
+                          <span className="shrink-0 text-success font-medium whitespace-nowrap">Safe</span>
+                          <span className="shrink-0 text-destructive font-medium whitespace-nowrap">High Risk</span>
                         </div>
                         <div className="h-3 bg-muted rounded-full overflow-hidden">
                           <div
@@ -497,7 +824,11 @@ const PredictionForm = () => {
                       {/* Recommendations */}
                       <div className="space-y-3">
                         <h4 className="font-semibold text-foreground flex items-center gap-2">
-                          <CheckCircle className="w-4 h-4 text-accent" />
+                          <Lightbulb
+                            className="w-4 h-4 shrink-0 text-accent"
+                            aria-hidden="true"
+                            focusable="false"
+                          />
                           Recommendations
                         </h4>
                         <ul className="space-y-2">
