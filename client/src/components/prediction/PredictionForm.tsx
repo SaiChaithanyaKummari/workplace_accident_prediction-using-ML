@@ -176,12 +176,6 @@ const handlePredict = async () => {
       recommendations,
     });
 
-    window.dispatchEvent(
-      new CustomEvent("workplace-prediction", {
-        detail: formData,
-      })
-    );
-
     toast.success("ML prediction completed successfully");
 
   } catch (error) {
