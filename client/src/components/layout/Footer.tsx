@@ -40,7 +40,7 @@ const Footer = () => {
         </div>
 
         <div className="pt-8 border-t border-primary-foreground/20 text-center text-sm text-primary-foreground/50">
-          <p>© {new Date().getFullYear()} SafePredict. Built for workplace safety excellence.</p>
+          <p>© 2025 SafePredict. Built for workplace safety excellence.</p>
         </div>
       </div>
     </footer>
