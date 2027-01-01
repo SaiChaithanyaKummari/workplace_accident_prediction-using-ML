@@ -28,7 +28,7 @@ pip install pandas numpy scikit-learn joblib matplotlib seaborn
 python server\workplace_accident_prediction.py
 ```
 
-This generates `accidents.csv` and `accident_model.joblib`.
+This generates `server/accidents.csv` and `server/accident_model.joblib`.
 
 ### 2. Frontend Dashboard
 

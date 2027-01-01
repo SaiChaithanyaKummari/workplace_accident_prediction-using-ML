@@ -100,7 +100,8 @@ const Statistics = () => {
       }
 
       if (!response.ok) {
-        throw new Error(data.error || "Unable to load analytics data");
+        const message = "error" in data ? data.error : "Unable to load analytics data";
+        throw new Error(message);
       }
 
       const analyticsData = data as AnalyticsResponse;
