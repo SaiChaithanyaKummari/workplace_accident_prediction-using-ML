@@ -24,7 +24,7 @@ const Footer = () => {
             <ul className="space-y-2 text-sm text-primary-foreground/70">
               <li className="flex items-center gap-2">
                 <ExternalLink className="w-4 h-4" />
-                Gradient Boosting Classifier
+                Logistic Regression
               </li>
               <li className="flex items-center gap-2">
                 <ExternalLink className="w-4 h-4" />
@@ -32,7 +32,7 @@ const Footer = () => {
               </li>
               <li className="flex items-center gap-2">
                 <ExternalLink className="w-4 h-4" />
-                5000+ Training Records
+                5,000 synthetic records
               </li>
             </ul>
           </div>
